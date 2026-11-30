@@ -271,12 +271,23 @@ jobs:
           # central-publishing-maven-plugin sends a -SNAPSHOT version to the Central snapshot repository,
           # any other qualifier (-ALPHA, -BETA, -RC or none) to Maven Central.
           # Everything is signed, snapshots included.
-          if [[ "$VERSION" == *-SNAPSHOT ]]; then
-            echo "------- Maven Deploy snapshot $VERSION -------"
-          else
-            echo "------- Maven Deploy release $VERSION -------"
+          set -euo pipefail
+          if [ -z "$VERSION" ]; then
+            echo "::error::no version for the Maven publish step"; exit 1
           fi
-          mvn -B -e -f pom.xml clean deploy -DperformRelease=true -Drevision="$VERSION" --settings maven-settings.xml
+          if [[ "$VERSION" == *-SNAPSHOT ]]; then
+            echo "------- Maven Deploy snapshot $VERSION to the Central snapshot repository -------"
+            mvn -B -e -f pom.xml clean deploy -DperformRelease=true -Drevision="$VERSION" --settings maven-settings.xml
+          elif [[ "$VERSION" =~ -(RC|BETA|ALPHA)$ ]]; then
+            echo "------- Maven Install (signed) $VERSION, maven.lucee-services.com, never Central -------"
+            mvn -B -e -f pom.xml clean install -DperformRelease=true -Drevision="$VERSION" --settings maven-settings.xml
+          elif [[ "$VERSION" == *-* ]]; then
+            echo "::error::refusing to publish $VERSION to Maven Central: only a final version (no qualifier) may go to Central"
+            exit 1
+          else
+            echo "------- Maven Deploy release $VERSION to Maven Central -------"
+            mvn -B -e -f pom.xml clean deploy -DperformRelease=true -Drevision="$VERSION" --settings maven-settings.xml
+          fi
 
       # LDEV-6693: the published .lex files for the github-release job
       - name: Upload artifact for GitHub release
@@ -388,4 +399,3 @@ jobs:
       artifact-name: mcpserver-s3
       version: ${{ needs.setup.outputs.version }}
     secrets: inherit
-
